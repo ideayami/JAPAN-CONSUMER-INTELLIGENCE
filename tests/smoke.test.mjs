@@ -23,8 +23,8 @@ test('カテゴリ63件と地域47件がある', () => {
 });
 test('実データJSONが収録され件数が一致する', () => {
   const manifest = JSON.parse(readFileSync(new URL('../public/data/data-manifest.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.totalCount, 2435);
-  const counts = { recalls: 0, centers: 0, tokushoho: 0, enforcement: 0 };
+  assert.equal(manifest.totalCount, 3597);
+  const counts = { recalls: 0, centers: 0, tokushoho: 0, enforcement: 0, carRecalls: 0, cautions: 0 };
   for (const name of ['recalls-1.json', 'recalls-2.json']) {
     const d = JSON.parse(readFileSync(new URL(`../public/data/${name}`, import.meta.url), 'utf8'));
     counts.recalls += d.rows.length;
@@ -39,6 +39,16 @@ test('実データJSONが収録され件数が一致する', () => {
   }
   const enf = JSON.parse(readFileSync(new URL('../public/data/enforcement-1.json', import.meta.url), 'utf8'));
   counts.enforcement = enf.rows.length;
-  assert.deepEqual(counts, { recalls: 394, centers: 1166, tokushoho: 547, enforcement: 279 });
+  for (const name of ['car-recalls-1.json', 'car-recalls-2.json']) {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/${name}`, import.meta.url), 'utf8'));
+    counts.carRecalls += d.rows.length;
+  }
+  const cautions = JSON.parse(readFileSync(new URL('../public/data/cautions-1.json', import.meta.url), 'utf8'));
+  counts.cautions = cautions.rows.length;
+  assert.deepEqual(counts, { recalls: 394, centers: 1166, tokushoho: 547, enforcement: 279, carRecalls: 496, cautions: 30 });
+  const consumerStats = JSON.parse(readFileSync(new URL('../public/data/consumer-stats-1.json', import.meta.url), 'utf8'));
+  assert.equal(consumerStats.tables.length, 41);
+  assert.equal(consumerStats.tables.reduce((sum, t) => sum + t.rows.length, 0), 636);
+  assert.equal(manifest.datasets.reduce((sum, d) => sum + d.count, 0), manifest.totalCount);
   assert.ok(existsSync(new URL('../public/data/statistics.json', import.meta.url)));
 });

@@ -91,6 +91,8 @@ function categoryPage(title: string, lead: string, items: CategoryItem[], placeh
 
 // ---- 実データ ----
 interface RecallRow { id: string; category: string; title: string; postedDate: string | null; actionStartDate: string | null; lists: string[]; url: string }
+interface CarRecallRow { date: string; kind: string; maker: string; url: string }
+interface CautionRow { date: string; fiscalYear: number; title: string; url: string }
 interface EnforcementRow { date: string; category: string; title: string; url: string }
 type CenterRow = [number, string, string, string, string | null, string, string | null, string | null, string | null, string | null, (string | null)[]];
 type TokushohoRow = (string | null)[];
@@ -200,6 +202,58 @@ function recallsSection(): HTMLElement {
   return section;
 }
 
+function carRecallsSection(): HTMLElement {
+  const section = el('section', '');
+  section.append(el('h2', '', '自動車リコール・改善対策届出 実データ検索（国土交通省）'),
+    el('p', '', '2025年・2026年に国土交通省へ届け出られたリコール・改善対策の一覧です。届出者（メーカー等）の表記で検索できます。対象車種・型式・車台番号の範囲・不具合内容は公式報道発表で確認してください。自分の車が対象かどうかは、車台番号でメーカー・販売会社に確認してください。'));
+  const body = el('div', '', '読み込み中…');
+  section.append(body);
+  loadRows<CarRecallRow>(['car-recalls-1.json', 'car-recalls-2.json']).then(({ meta, rows }) => {
+    const tableHolder = el('div', '');
+    const pg = pager(() => draw(false));
+    const controls = searchControls('メーカー・届出者で検索（例：トヨタ）', [{ label: '区分', options: ['リコール', '改善対策'] }, { label: '届出年', options: ['2026', '2025'] }], () => draw(true));
+    function draw(reset: boolean): void {
+      const q = controls.query(); const [kind, year] = controls.values();
+      const filtered = rows.filter((r) => (!kind || r.kind === kind) && (!year || r.date.startsWith(year)) && (!q || r.maker.includes(q)));
+      if (reset) pg.setTotal(filtered.length);
+      const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
+      tableHolder.replaceChildren(pageRows.length
+        ? dataTable(['届出日', '区分', '届出者（メーカー等）', '公式発表'],
+          pageRows.map((r) => [r.date, r.kind, r.maker, link(r.url, '公式発表')]))
+        : el('p', '', '該当する届出がありません。2024年以前の届出は国土交通省の公式ページで確認してください。'));
+    }
+    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    draw(true);
+  }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。公式サイトで確認してください。'), link('https://www.mlit.go.jp/jidosha/recall.html', '国土交通省 リコール・改善対策の届出')); });
+  return section;
+}
+
+function cautionsSection(): HTMLElement {
+  const section = el('section', '');
+  section.append(el('h2', '', '消費者庁 財産分野の注意喚起 実データ（消費者安全法）'),
+    el('p', '', '2023〜2026年度に公表された財産分野の注意喚起です。注意喚起は行政処分ではなく、事業者の違法性を確定するものではありません。手口や対象事業者の詳細は公式公表で確認してください。'));
+  const body = el('div', '', '読み込み中…');
+  section.append(body);
+  loadRows<CautionRow>(['cautions-1.json']).then(({ meta, rows }) => {
+    const tableHolder = el('div', '');
+    const pg = pager(() => draw(false));
+    const controls = searchControls('件名で検索（例：偽サイト）', [], () => draw(true));
+    function draw(reset: boolean): void {
+      const q = controls.query();
+      const filtered = rows.filter((r) => !q || r.title.includes(q));
+      if (reset) pg.setTotal(filtered.length);
+      const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
+      tableHolder.replaceChildren(pageRows.length
+        ? dataTable(['公表日', '年度', '件名', '公式公表'],
+          pageRows.map((r) => [r.date, `${r.fiscalYear}年度`, r.title, link(r.url, '公式公表')]))
+        : el('p', '', '該当する注意喚起がありません。'));
+    }
+    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    draw(true);
+  }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.caa.go.jp/policies/policy/consumer_policy/caution', '消費者庁 消費者への注意喚起')); });
+  return section;
+}
+
 function centersSection(): HTMLElement {
   const section = el('section', '');
   section.append(el('h2', '', '全国消費生活センター等 実データ検索'),
@@ -290,6 +344,9 @@ function renderHome(): void {
   const stats = el('div', 'card-grid');
   const statData: [string, string][] = [
     ['394件', 'リコール実データ（消費者庁）'],
+    ['496件', '自動車リコール・改善対策届出（国土交通省）'],
+    ['41表・636行', '消費者事故等・消費生活相談統計（e-Stat）'],
+    ['30件', '財産分野の注意喚起（消費者庁）'],
     ['1,166件', '全国消費生活センター等'],
     ['547件', '特定商取引法 執行事例'],
     ['279件', '消費者庁 執行状況・公表一覧'],
@@ -374,11 +431,43 @@ function renderRegions(): void {
   root.replaceChildren(page);
 }
 
+interface ConsumerTable { id: string; title: string; rows: string[][]; url: string }
+function consumerStatsSection(): HTMLElement {
+  const section = el('section', '');
+  section.append(el('h2', '', '消費者事故等・消費生活相談統計（令和7年度報告・41表）'),
+    el('p', '', '消費者庁「消費者事故等に関する情報の集約及び分析の取りまとめ結果の報告」（2025年度）の統計表です。消費生活相談件数の推移、商品・サービス別上位件数、定期購入・SNS・フィッシング・サポート詐欺などの相談推移、消費者事故・危害・危険情報、重大製品事故件数を含みます。相談件数はPIO-NETに登録された苦情相談に基づく集計で、実際の被害件数や行政処分の件数ではありません。'));
+  const body = el('div', '', '読み込み中…');
+  section.append(body);
+  loadJson<{ meta: Record<string, unknown>; tables: ConsumerTable[] }>('consumer-stats-1.json').then(({ meta, tables }) => {
+    const holder = el('div', '');
+    const select = el('select', 'input');
+    select.setAttribute('aria-label', '統計表を選択');
+    for (const [i, t] of tables.entries()) {
+      const opt = el('option', '', t.title); opt.value = String(i); select.append(opt);
+    }
+    const tableHolder = el('div', '');
+    const draw = () => {
+      const t = tables[Number(select.value)] ?? tables[0];
+      if (!t) return;
+      const cols = Math.max(...t.rows.map((r) => r.length), 1);
+      const rows = t.rows.map((r) => [...r, ...Array<string>(cols - r.length).fill('')].map((c) => c === '' ? 'データなし' : c));
+      tableHolder.replaceChildren(el('h3', '', t.title),
+        dataTable(Array.from({ length: cols }, (_, i) => `項目${i + 1}`), rows),
+        link(t.url, '公式CSVを開く'));
+    };
+    select.addEventListener('change', draw);
+    holder.append(metaLine(meta), select, tableHolder);
+    body.replaceChildren(holder);
+    draw();
+  }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.e-stat.go.jp/stat-search/files?toukei=00160004&layout=dataset', 'e-Stat 消費者事故等に関する情報の集約及び分析の取りまとめ結果の報告')); });
+  return section;
+}
+
 interface Indicator { code: string; name: string; unit: string; stat: string; scope: string; years: number[]; rows: (number | null)[][] }
 function renderData(): void {
   const page = el('section', '');
   page.append(el('h1', '', '実データ・消費者関連統計'), notice(),
-    el('p', '', 'e-Stat統計ダッシュボードの公式統計です。欠損はデータなしと表示し、0とは区別します。消費生活相談件数は統計ダッシュボードに該当指標が確認できなかったため未収録で、消費者関連指標を収録しています。'));
+    el('p', '', 'e-Stat統計ダッシュボードの公式統計です。欠損はデータなしと表示し、0とは区別します。消費生活相談件数は統計ダッシュボードに該当指標が確認できなかったため、下の「消費者事故等・消費生活相談統計」で収録しています。'));
   const body = el('div', '', '読み込み中…');
   page.append(body);
   loadJson<{ meta: Record<string, unknown>; prefectures: string[]; indicators: Indicator[] }>('statistics.json').then((data) => {
@@ -407,6 +496,7 @@ function renderData(): void {
         rows.map((r) => [r.query, r.title, fmt(r.organization), r.formats.join('・') || 'データなし', link(r.url, '詳細')])));
   }).catch(() => { cbody.replaceChildren(el('p', '', '読み込みに失敗しました（未取得）。')); });
   page.append(catalog);
+  page.append(consumerStatsSection());
   root.replaceChildren(page);
 }
 
@@ -525,12 +615,12 @@ function renderAbout(): void {
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/recalls')) categoryPage('商品安全・リコール検索', '回収・交換・修理の公式情報を分類と実データで確認できます。', RECALL_CATEGORIES, 'リコール分類で検索（例：家電）', recallsSection);
+  if (hash.startsWith('#/recalls')) categoryPage('商品安全・リコール検索', '回収・交換・修理の公式情報を分類と実データで確認できます。', RECALL_CATEGORIES, 'リコール分類で検索（例：家電）', () => { const wrap = el('div', ''); wrap.append(recallsSection(), carRecallsSection()); return wrap; });
   else if (hash.startsWith('#/accidents')) renderAccidents();
   else if (hash.startsWith('#/troubles')) categoryPage('消費者トラブル・悪質商法', '被害情報は公的機関の公表情報や十分に確認された情報を優先します。手口別の予防と相談先を確認してください。', TROUBLE_CATEGORIES, 'トラブルで検索（例：定期購入）', hotline);
   else if (hash.startsWith('#/actions')) categoryPage('事業者行政処分情報', '行政処分と単なる苦情を区別します。処分の取消し・変更・終了は公式公表で確認してください。', ACTION_CATEGORIES, '処分で検索（例：業務停止）', actionsSection);
   else if (hash.startsWith('#/support')) categoryPage('全国消費者相談・支援窓口', '電話番号や受付時間は公式情報を優先し、古い情報を表示し続けないよう取得日を明記します。', SUPPORT_CATEGORIES, '窓口で検索（例：188）', centersSection);
-  else if (hash.startsWith('#/alerts')) categoryPage('消費者向け注意喚起', '公的機関が発表した注意喚起の情報源です。発表とAIによる重要度判定は区別します。', ALERT_SOURCES, '情報源で検索（例：消費者庁）', () => enforcementSection('消費者庁 執行状況・公表一覧（注意喚起を含む）'));
+  else if (hash.startsWith('#/alerts')) categoryPage('消費者向け注意喚起', '公的機関が発表した注意喚起の情報源です。発表とAIによる重要度判定は区別します。', ALERT_SOURCES, '情報源で検索（例：消費者庁）', () => { const wrap = el('div', ''); wrap.append(cautionsSection(), enforcementSection('消費者庁 執行状況・公表一覧（注意喚起を含む）')); return wrap; });
   else if (hash.startsWith('#/knowledge')) categoryPage('消費者向け知識', '法律・制度の説明には公式資料と確認日を表示します。初心者でも理解できる説明を優先します。', KNOWLEDGE_CATEGORIES, '知識で検索（例：クーリングオフ）');
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/data')) renderData();
