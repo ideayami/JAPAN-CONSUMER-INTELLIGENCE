@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const categories = readFileSync(new URL('../src/categories.ts', import.meta.url), 'utf8');
+test('確認状態と未確認の区別表示がある', () => {
+  assert.match(main, /公式情報で確認/);
+  assert.match(main, /未確認/);
+  assert.match(main, /消費者ホットライン188|消費者ホットライン 188/);
+});
+test('公的情報源リンクがある', () => {
+  assert.match(categories, /caa\.go\.jp/);
+  assert.match(categories, /kokusen\.go\.jp/);
+  assert.match(categories, /nite\.go\.jp/);
+});
+test('公開サイトにGit情報がない', () => {
+  assert.doesNotMatch(main, /github/i);
+  assert.doesNotMatch(categories, /github/i);
+});
+test('カテゴリ63件と地域47件がある', () => {
+  assert.equal((categories.match(/"sourceUrl"/g) ?? []).length, 63);
+  assert.equal((categories.match(/"prefecture"/g) ?? []).length, 47);
+});
+test('実データJSONが収録され件数が一致する', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../public/data/data-manifest.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.totalCount, 2435);
+  const counts = { recalls: 0, centers: 0, tokushoho: 0, enforcement: 0 };
+  for (const name of ['recalls-1.json', 'recalls-2.json']) {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/${name}`, import.meta.url), 'utf8'));
+    counts.recalls += d.rows.length;
+  }
+  for (let i = 1; i <= 4; i++) {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/centers-${i}.json`, import.meta.url), 'utf8'));
+    counts.centers += d.rows.length;
+  }
+  for (let i = 1; i <= 3; i++) {
+    const d = JSON.parse(readFileSync(new URL(`../public/data/tokushoho-${i}.json`, import.meta.url), 'utf8'));
+    counts.tokushoho += d.rows.length;
+  }
+  const enf = JSON.parse(readFileSync(new URL('../public/data/enforcement-1.json', import.meta.url), 'utf8'));
+  counts.enforcement = enf.rows.length;
+  assert.deepEqual(counts, { recalls: 394, centers: 1166, tokushoho: 547, enforcement: 279 });
+  assert.ok(existsSync(new URL('../public/data/statistics.json', import.meta.url)));
+});
