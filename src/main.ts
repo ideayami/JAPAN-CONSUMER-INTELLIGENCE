@@ -114,6 +114,17 @@ function metaLine(meta: Record<string, unknown> | null): HTMLElement {
   if (!meta) return el('p', 'meta', '出典情報：未取得（読み込みに失敗しました）');
   return el('p', 'meta', `${String(meta.source ?? '')}／取得日：${String(meta.fetchedAt ?? 'データなし')}／利用条件：${String(meta.license ?? 'データなし')}${meta.note ? `／注記：${String(meta.note)}` : ''}`);
 }
+function csvButton(filename: string, headers: string[], rows: string[][]): HTMLButtonElement {
+  const btn = el('button', 'button secondary', '絞り込み結果を出典付きCSVで保存'); btn.type = 'button';
+  btn.addEventListener('click', () => {
+    const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+  });
+  return btn;
+}
 function fmt(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'データなし';
   return typeof value === 'number' ? value.toLocaleString('ja-JP') : String(value);
@@ -185,10 +196,12 @@ function recallsSection(): HTMLElement {
     const categories = [...new Set(rows.map((r) => r.category))].sort();
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
-    const controls = searchControls('商品名・メーカー・型番で検索', [{ label: 'カテゴリー', options: categories }], () => draw(true));
+    const controls = searchControls('商品名・メーカー・型番で検索', [{ label: 'カテゴリー', options: categories }, { label: '一覧区分', options: ['新規登録情報', '重要なお知らせ'] }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
-      const q = controls.query(); const [cat] = controls.values();
-      const filtered = rows.filter((r) => (!cat || r.category === cat) && (!q || `${r.title}${r.category}`.includes(q)));
+      const q = controls.query(); const [cat, listKind] = controls.values();
+      const filtered = rows.filter((r) => (!cat || r.category === cat) && (!listKind || r.lists.includes(listKind)) && (!q || `${r.title}${r.category}`.includes(q)));
+      csvHolder.replaceChildren(csvButton('consumer-recalls.csv', ['掲載日', 'カテゴリー', '件名', '対応開始日', '一覧区分', '公式詳細URL', '出典', '取得日'], filtered.map((r) => [fmt(r.postedDate), r.category, r.title, fmt(r.actionStartDate), r.lists.join('・'), r.url, '消費者庁リコール情報サイト', String(meta?.fetchedAt ?? 'データなし')])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       tableHolder.replaceChildren(pageRows.length
@@ -196,7 +209,8 @@ function recallsSection(): HTMLElement {
           pageRows.map((r) => [fmt(r.postedDate), r.category, r.title, fmt(r.actionStartDate), link(r.url, '公式詳細')]))
         : el('p', '', '該当するリコール情報がありません。公式サイトでも検索してください。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    const latest = rows[0];
+    body.replaceChildren(metaLine(meta), el('p', 'meta', `収録${rows.length.toLocaleString('ja-JP')}件／最新掲載：${fmt(latest?.postedDate)}「${latest?.title ?? 'データなし'}」（公式掲載の表記。対象かどうかは公式詳細で確認）`), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。公式サイトで確認してください。'), link('https://www.recall.caa.go.jp/', '消費者庁リコール情報サイト')); });
   return section;
