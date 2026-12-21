@@ -226,9 +226,11 @@ function carRecallsSection(): HTMLElement {
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
     const controls = searchControls('メーカー・届出者で検索（例：トヨタ）', [{ label: '区分', options: ['リコール', '改善対策'] }, { label: '届出年', options: ['2026', '2025'] }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
       const q = controls.query(); const [kind, year] = controls.values();
       const filtered = rows.filter((r) => (!kind || r.kind === kind) && (!year || r.date.startsWith(year)) && (!q || r.maker.includes(q)));
+      csvHolder.replaceChildren(csvButton('consumer-car-recalls.csv', ['届出日', '区分', '届出者（メーカー等）', '公式発表URL', '出典', '取得日'], filtered.map((r) => [r.date, r.kind, r.maker, r.url, '国土交通省 自動車リコール・改善対策届出', String(meta?.fetchedAt ?? 'データなし')])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       tableHolder.replaceChildren(pageRows.length
@@ -236,7 +238,7 @@ function carRecallsSection(): HTMLElement {
           pageRows.map((r) => [r.date, r.kind, r.maker, link(r.url, '公式発表')]))
         : el('p', '', '該当する届出がありません。2024年以前の届出は国土交通省の公式ページで確認してください。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    body.replaceChildren(metaLine(meta), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。公式サイトで確認してください。'), link('https://www.mlit.go.jp/jidosha/recall.html', '国土交通省 リコール・改善対策の届出')); });
   return section;
@@ -251,10 +253,13 @@ function cautionsSection(): HTMLElement {
   loadRows<CautionRow>(['cautions-1.json']).then(({ meta, rows }) => {
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
-    const controls = searchControls('件名で検索（例：偽サイト）', [], () => draw(true));
+    const years = [...new Set(rows.map((r) => `${r.fiscalYear}年度`))].sort().reverse();
+    const controls = searchControls('件名で検索（例：偽サイト）', [{ label: '年度', options: years }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
-      const q = controls.query();
-      const filtered = rows.filter((r) => !q || r.title.includes(q));
+      const q = controls.query(); const [year] = controls.values();
+      const filtered = rows.filter((r) => (!year || `${r.fiscalYear}年度` === year) && (!q || r.title.includes(q)));
+      csvHolder.replaceChildren(csvButton('consumer-cautions.csv', ['公表日', '年度', '件名', '公式公表URL', '出典', '取得日', '注記'], filtered.map((r) => [r.date, `${r.fiscalYear}年度`, r.title, r.url, '消費者庁 財産分野の注意喚起（消費者安全法）', String(meta?.fetchedAt ?? 'データなし'), '注意喚起は行政処分ではありません'])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       tableHolder.replaceChildren(pageRows.length
@@ -262,7 +267,7 @@ function cautionsSection(): HTMLElement {
           pageRows.map((r) => [r.date, `${r.fiscalYear}年度`, r.title, link(r.url, '公式公表')]))
         : el('p', '', '該当する注意喚起がありません。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    body.replaceChildren(metaLine(meta), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.caa.go.jp/policies/policy/consumer_policy/caution', '消費者庁 消費者への注意喚起')); });
   return section;
@@ -334,10 +339,13 @@ function enforcementSection(title: string): HTMLElement {
   loadRows<EnforcementRow>(['enforcement-1.json']).then(({ meta, rows }) => {
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
-    const controls = searchControls('件名で検索', [{ label: '分類', options: ['取引', '表示'] }], () => draw(true));
+    const years = [...new Set(rows.map((r) => r.date.slice(0, 4)))].sort().reverse();
+    const controls = searchControls('件名で検索', [{ label: '分類', options: ['取引', '表示'] }, { label: '公表年', options: years }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
-      const q = controls.query(); const [cat] = controls.values();
-      const filtered = rows.filter((r) => (!cat || r.category === cat) && (!q || r.title.includes(q)));
+      const q = controls.query(); const [cat, year] = controls.values();
+      const filtered = rows.filter((r) => (!cat || r.category === cat) && (!year || r.date.startsWith(year)) && (!q || r.title.includes(q)));
+      csvHolder.replaceChildren(csvButton('consumer-enforcement.csv', ['公表日', '分類', '件名', '公式公表URL', '出典', '取得日', '注記'], filtered.map((r) => [r.date, r.category, r.title, r.url, '消費者庁 執行状況', String(meta?.fetchedAt ?? 'データなし'), '行政処分のほか注意喚起・確約計画認定など処分以外の公表を含みます'])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       tableHolder.replaceChildren(pageRows.length
@@ -345,7 +353,7 @@ function enforcementSection(title: string): HTMLElement {
           pageRows.map((r) => [r.date, r.category === '取引' ? '取引（特定商取引法等）' : '表示（景品表示法等）', r.title, link(r.url, '公式公表')]))
         : el('p', '', '該当する公表がありません。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    body.replaceChildren(metaLine(meta), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.caa.go.jp/notice/enforcement/', '消費者庁 執行状況')); });
   return section;
@@ -357,7 +365,7 @@ function renderHome(): void {
   page.append(el('h1', '', 'JAPAN CONSUMER INTELLIGENCE'), notice(), hotline());
   const stats = el('div', 'card-grid');
   const statData: [string, string][] = [
-    ['394件', 'リコール実データ（消費者庁）'],
+    ['396件', 'リコール実データ（消費者庁）'],
     ['496件', '自動車リコール・改善対策届出（国土交通省）'],
     ['41表・636行', '消費者事故等・消費生活相談統計（e-Stat）'],
     ['30件', '財産分野の注意喚起（消費者庁）'],
