@@ -60,3 +60,13 @@ test('リコール再取得とCSV・一覧区分絞り込みがある', () => {
   assert.equal(d.meta.fetchedAt, '2026-12-21');
   assert.equal(d.rows[0].postedDate, '2026-12-21');
 });
+
+test('自動車・注意喚起・執行状況のCSVと年絞り込み、トップ件数が実データと一致', () => {
+  assert.match(main, /396件/);
+  assert.doesNotMatch(main, /394件/);
+  assert.match(main, /consumer-car-recalls\.csv/);
+  assert.match(main, /consumer-cautions\.csv/);
+  assert.match(main, /consumer-enforcement\.csv/);
+  assert.match(main, /公表年/);
+  assert.match(main, /注意喚起は行政処分ではありません/);
+});
