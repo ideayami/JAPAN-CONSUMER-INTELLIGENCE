@@ -281,12 +281,16 @@ function centersSection(): HTMLElement {
   section.append(body);
   loadRows<CenterRow>(['centers-1.json', 'centers-2.json', 'centers-3.json', 'centers-4.json']).then(({ meta, rows }) => {
     const prefs = [...new Set(rows.map((r) => r[1]))];
+    const kinds = [...new Set(rows.map((r) => r[2]))];
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
-    const controls = searchControls('窓口名・市区町村で検索', [{ label: '都道府県', options: prefs }], () => draw(true));
+    const controls = searchControls('窓口名・市区町村で検索', [{ label: '都道府県', options: prefs }, { label: '区分', options: kinds }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
-      const q = controls.query(); const [pref] = controls.values();
-      const filtered = rows.filter((r) => (!pref || r[1] === pref) && (!q || `${r[3]}${r[5]}${r[2]}`.includes(q)));
+      const q = controls.query(); const [pref, kind] = controls.values();
+      const filtered = rows.filter((r) => (!pref || r[1] === pref) && (!kind || r[2] === kind) && (!q || `${r[3]}${r[5]}${r[2]}`.includes(q)));
+      const daysCsv = ['月', '火', '水', '木', '金', '土', '日'];
+      csvHolder.replaceChildren(csvButton('consumer-centers.csv', ['都道府県', '区分', '名称', '郵便番号（要確認）', '住所', '相談電話（要確認）', '受付時間（月〜日）', '公式サイト', '出典', '取得日', '注記'], filtered.map((r) => [r[1], r[2], r[3], fmt(r[4]), `${r[5]}${r[6] ? ` ${r[6]}` : ''}`, fmt(r[7]), r[10].map((h, i) => `${daysCsv[i]}:${h ?? 'データなし'}`).join(' '), fmt(r[8]), '国民生活センター 全国消費生活センター等一覧', String(meta?.fetchedAt ?? 'データなし'), '郵便番号・相談電話番号は公式CSVの表記のまま（先頭の0が落ちている行があるため要確認）'])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       const days = ['月', '火', '水', '木', '金', '土', '日'];
@@ -297,7 +301,7 @@ function centersSection(): HTMLElement {
             r[8] ? link(r[8], '公式サイト') : 'データなし']))
         : el('p', '', '該当する窓口がありません。消費者ホットライン188へご相談ください。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    body.replaceChildren(metaLine(meta), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.kokusen.go.jp/map/index.html', '国民生活センター 全国の消費生活センター等')); });
   return section;
@@ -311,12 +315,15 @@ function actionsSection(): HTMLElement {
   section.append(body);
   loadRows<TokushohoRow>(['tokushoho-1.json', 'tokushoho-2.json', 'tokushoho-3.json']).then(({ meta, rows }) => {
     const types = [...new Set(rows.map((r) => r[2] ?? '').filter(Boolean))].sort();
+    const years = [...new Set(rows.map((r) => (r[6] ?? '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort().reverse();
     const tableHolder = el('div', '');
     const pg = pager(() => draw(false));
-    const controls = searchControls('事業者名・取扱商品で検索', [{ label: '取引類型', options: types }], () => draw(true));
+    const controls = searchControls('事業者名・取扱商品で検索', [{ label: '取引類型', options: types }, { label: '処分年', options: years }], () => draw(true));
+    const csvHolder = el('div', 'row');
     function draw(reset: boolean): void {
-      const q = controls.query(); const [type] = controls.values();
-      const filtered = rows.filter((r) => (!type || r[2] === type) && (!q || `${r[0] ?? ''}${r[3] ?? ''}${r[1] ?? ''}`.includes(q)));
+      const q = controls.query(); const [type, year] = controls.values();
+      const filtered = rows.filter((r) => (!type || r[2] === type) && (!year || (r[6] ?? '').startsWith(year)) && (!q || `${r[0] ?? ''}${r[3] ?? ''}${r[1] ?? ''}`.includes(q)));
+      csvHolder.replaceChildren(csvButton('consumer-tokushoho.csv', ['事業者名', '処分内容', '取引類型', '取扱商品・役務', '違反行為', '適用条項', '処分日', '処分行政庁', '出典', '取得日', '注記'], filtered.map((r) => [fmt(r[0]), fmt(r[1]), fmt(r[2]), fmt(r[3]), fmt(r[4]), fmt(r[5]), fmt(r[6]), fmt(r[7]), '消費者庁 特定商取引法ガイド 執行事例', String(meta?.fetchedAt ?? 'データなし'), '行政処分の公表事例です。同名企業の誤認を防ぐため処分日・処分行政庁も合わせて確認してください'])));
       if (reset) pg.setTotal(filtered.length);
       const pageRows = filtered.slice(pg.page() * 50, pg.page() * 50 + 50);
       tableHolder.replaceChildren(pageRows.length
@@ -324,7 +331,7 @@ function actionsSection(): HTMLElement {
           pageRows.map((r) => [fmt(r[0]), fmt(r[1]), fmt(r[2]), fmt(r[3]), fmt(r[4]), fmt(r[5]), fmt(r[6]), fmt(r[7])]))
         : el('p', '', '該当する執行事例がありません。公表されていないことは、問題がないことの証明にはなりません。'));
     }
-    body.replaceChildren(metaLine(meta), controls.holder, pg.holder, tableHolder);
+    body.replaceChildren(metaLine(meta), controls.holder, csvHolder, pg.holder, tableHolder);
     draw(true);
   }).catch(() => { body.replaceChildren(el('p', '', '実データの読み込みに失敗しました（未取得）。'), link('https://www.no-trouble.caa.go.jp/search/', '消費者庁 特定商取引法ガイド 執行事例の検索')); });
   return section;
@@ -365,7 +372,7 @@ function renderHome(): void {
   page.append(el('h1', '', 'JAPAN CONSUMER INTELLIGENCE'), notice(), hotline());
   const stats = el('div', 'card-grid');
   const statData: [string, string][] = [
-    ['396件', 'リコール実データ（消費者庁）'],
+    ['417件', 'リコール実データ（消費者庁）'],
     ['496件', '自動車リコール・改善対策届出（国土交通省）'],
     ['41表・636行', '消費者事故等・消費生活相談統計（e-Stat）'],
     ['30件', '財産分野の注意喚起（消費者庁）'],
@@ -602,17 +609,17 @@ function renderSources(): void {
     el('p', '', '利用条件が確認できる公式・公開データのみを取り込みます。無断スクレイピングはしません。取得できない情報は理由を明記して公式リンクで案内します。'));
   const body = el('div', '', '読み込み中…');
   page.append(body);
-  loadJson<{ fetchedAt: string; totalCount: number; datasets: { label: string; source: string; sourceUrl: string; license: string; count: number; note?: string }[]; unavailable: { label: string; sourceUrl: string; reason: string }[] }>('data-manifest.json').then((m) => {
+  loadJson<{ fetchedAt: string; totalCount: number; datasets: { label: string; source: string; sourceUrl: string; license: string; count: number; fetchedAt?: string; note?: string }[]; unavailable: { label: string; sourceUrl: string; reason: string }[] }>('data-manifest.json').then((m) => {
     const grid = el('div', 'card-grid');
     for (const d of m.datasets) {
       const card = el('article', 'card');
       card.append(el('h3', '', `${d.label}（${d.count.toLocaleString('ja-JP')}件）`),
-        el('p', 'meta', `${d.source}／取得日：${m.fetchedAt}／利用条件：${d.license}${d.note ? `／注記：${d.note}` : ''}`),
+        el('p', 'meta', `${d.source}／取得日：${d.fetchedAt ?? m.fetchedAt}／利用条件：${d.license}${d.note ? `／注記：${d.note}` : ''}`),
         link(d.sourceUrl, '公式ページを開く'));
       grid.append(card);
     }
     const holder = el('div', '');
-    holder.append(el('p', '', `実データ合計：${m.totalCount.toLocaleString('ja-JP')}件（取得日：${m.fetchedAt}、静的スナップショット。定期再取得は今後の課題です）`), grid);
+    holder.append(el('p', '', `実データ合計：${m.totalCount.toLocaleString('ja-JP')}件（最新取得日：${m.fetchedAt}、静的スナップショット。データセットごとの取得日は各カードに表示し、定期再取得で更新します）`), grid);
     for (const u of m.unavailable) {
       const box = el('div', 'card notice');
       box.append(el('strong', '', `${u.label}（未収録）`), el('p', '', u.reason), link(u.sourceUrl, '公式ページを開く'));
